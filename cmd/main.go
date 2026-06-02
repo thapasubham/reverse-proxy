@@ -16,16 +16,15 @@ func main() {
 	signalChan := make(chan os.Signal, 1)
 	signal.Notify(signalChan, os.Interrupt, syscall.SIGTERM)
 
-	proxy := middleware.Proxy(consts.ServerAURL)
 	proxy2 := middleware.Proxy(consts.ServerBURL)
 	mux := http.NewServeMux()
-
-	mux.Handle("/", proxy)
+	loadBalancer := middleware.LoadBalancer(consts.ServerAURL, consts.ServerBURL)
+	mux.Handle("/", loadBalancer)
 	mux.Handle("/api/", proxy2)
-	loggingMiddleware := middleware.LoggingMiddleware(mux)
+	// loggingMiddleware := middleware.LoggingMiddleware(mux)
 	server := &http.Server{
 		Addr:    ":8080",
-		Handler: loggingMiddleware,
+		Handler: mux,
 	}
 
 	go func() {
