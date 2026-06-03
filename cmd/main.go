@@ -1,12 +1,14 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	consts "github.com/thapasubham/reverse-proxy/cmd/conts"
 	"github.com/thapasubham/reverse-proxy/cmd/middleware"
@@ -16,27 +18,49 @@ func main() {
 	signalChan := make(chan os.Signal, 1)
 	signal.Notify(signalChan, os.Interrupt, syscall.SIGTERM)
 
-	proxy2 := middleware.Proxy(consts.ServerBURL)
+	var backends []*middleware.Backend
+	for _, rawURL := range consts.BackendURLs {
+		b, err := middleware.NewBackend(rawURL)
+		if err != nil {
+			log.Println(err)
+			continue
+		}
+		backends = append(backends, b)
+		log.Printf("registered backend: %s", b.URL)
+	}
+
+	if len(backends) == 0 {
+		log.Fatal("no valid backends configured")
+	}
+
+	middleware.InitServerPool(backends)
+
+	healthCtx, stopHealth := context.WithCancel(context.Background())
+	defer stopHealth()
+	middleware.StartHealthCheck(healthCtx, consts.HealthCheckInterval)
+
 	mux := http.NewServeMux()
-	loadBalancer := middleware.LoadBalancer(consts.ServerAURL, consts.ServerBURL)
-	mux.Handle("/", loadBalancer)
-	mux.Handle("/api/", proxy2)
-	// loggingMiddleware := middleware.LoggingMiddleware(mux)
+	mux.Handle("/", http.HandlerFunc(middleware.LoadBalancer))
+
 	server := &http.Server{
-		Addr:    ":8080",
+		Addr:    consts.ListenAddr,
 		Handler: mux,
 	}
 
 	go func() {
-		fmt.Println("Proxy running at localhost:8080")
-
-		if err := server.ListenAndServe(); err != http.ErrServerClosed {
-			log.Fatalf("Server error: %v", err)
+		fmt.Printf("Proxy running at http://localhost%s\n", consts.ListenAddr)
+		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			log.Fatalf("server error: %v", err)
 		}
 	}()
 
 	<-signalChan
-	log.Println("Shutting down proxy...")
-	close(signalChan)
-	os.Exit(0)
+	log.Println("shutting down proxy...")
+	stopHealth()
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := server.Shutdown(shutdownCtx); err != nil {
+		log.Printf("shutdown error: %v", err)
+	}
 }

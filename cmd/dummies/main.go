@@ -19,10 +19,11 @@ func main() {
 	}
 
 	for _, s := range servers {
+		body := s.body
 		mux := http.NewServeMux()
 		mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-			fmt.Fprint(w, s.body)
+			fmt.Fprint(w, body)
 		})
 
 		go func(addr, body string, m *http.ServeMux) {
