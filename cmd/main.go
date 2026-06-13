@@ -40,7 +40,8 @@ func main() {
 	middleware.StartHealthCheck(healthCtx, consts.HealthCheckInterval)
 
 	mux := http.NewServeMux()
-	mux.Handle("/", http.HandlerFunc(middleware.LoadBalancer))
+	lb := http.HandlerFunc(middleware.LoadBalancer)
+	mux.Handle("/", middleware.RateLimit(consts.RateLimitPerSecond, consts.RateLimitBurst)(lb))
 
 	server := &http.Server{
 		Addr:    consts.ListenAddr,

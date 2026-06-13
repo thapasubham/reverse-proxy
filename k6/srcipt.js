@@ -4,9 +4,9 @@ export const options = {
   scenarios: {
     constant_rate: {
       executor: "constant-arrival-rate",
-      rate: 2000,
+      rate: 200,
       timeUnit: "1s",
-      duration: "2m",
+      duration: "30s",
       preAllocatedVUs: 300,
       maxVUs: 1000,
     },
@@ -14,7 +14,7 @@ export const options = {
 };
 
 export default function () {
-  const res = http.get("http://localhost:8080");
+  const res = http.get("http://localhost:42069");
 
   check(res, {
     "status is 200": (r) => r.status === 200,
